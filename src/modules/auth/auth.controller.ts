@@ -35,13 +35,11 @@ export class AuthController {
 
     @UseGuards(JwtAuthGuard)
     @ApiBearerAuth()
-    @UseGuards(JwtAuthGuard)
-    @ApiBearerAuth()
     @Get('profile')
     @ApiOperation({ summary: 'Get current user profile' })
     @ApiResponse({ status: 200, description: 'Return user profile' })
-    getProfile(@Request() req: any) {
-        return req.user;
+    async getProfile(@Request() req: any) {
+        return this.authService.getUserProfile(req.user.id);
     }
 }
 

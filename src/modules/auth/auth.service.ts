@@ -172,5 +172,13 @@ export class AuthService implements OnModuleInit {
             throw new UnauthorizedException(`Invalid Firebase Token: ${error.message}`);
         }
     }
+    async getUserProfile(id: number) {
+        const user = await this.usersService.findOne(id);
+        if (!user) {
+            throw new UnauthorizedException('User not found');
+        }
+        const { password_hash, ...result } = user;
+        return result;
+    }
 }
 

@@ -28,7 +28,7 @@ export class UsersService {
     async findByEmail(email: string): Promise<User | null> {
         return this.usersRepository.findOne({
             where: { email },
-            select: ['id', 'email', 'password_hash', 'first_name', 'last_name', 'role'], // Explicitly select password_hash
+            select: ['id', 'email', 'password_hash', 'first_name', 'last_name', 'role', 'full_name', 'profile_image'], // Explicitly select password_hash
         });
     }
 
