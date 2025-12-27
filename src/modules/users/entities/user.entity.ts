@@ -4,8 +4,10 @@ import {
     Column,
     CreateDateColumn,
     UpdateDateColumn,
+    OneToMany,
 } from 'typeorm';
 import { Role } from '../../../common/enums/role.enum';
+import { Board } from '../../boards/entities/board.entity';
 
 @Entity('users')
 export class User {
@@ -45,4 +47,7 @@ export class User {
 
     @UpdateDateColumn()
     updated_at: Date;
+
+    @OneToMany(() => Board, (board) => board.owner)
+    boards: Board[];
 }

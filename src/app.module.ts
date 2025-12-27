@@ -3,9 +3,10 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { MqttModule } from './modules/mqtt/mqtt.module';
+// import { MqttModule } from './modules/mqtt/mqtt.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
+import { BoardsModule } from './modules/boards/boards.module';
 
 @Module({
   imports: [
@@ -29,9 +30,10 @@ import { UsersModule } from './modules/users/users.module';
       }),
       inject: [ConfigService],
     }),
-    MqttModule,
+    // MqttModule,
     AuthModule,
     UsersModule,
+    BoardsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
