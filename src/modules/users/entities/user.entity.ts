@@ -17,7 +17,7 @@ export class User {
     @Column({ unique: true })
     email: string;
 
-    @Column({ select: false })
+    @Column({ select: false, nullable: true })
     password_hash: string;
 
     @Column()
@@ -29,7 +29,7 @@ export class User {
     @Column({
         type: 'enum',
         enum: Role,
-        default: Role.VIEWER,
+        default: Role.MEMBER,
     })
     role: Role;
 
@@ -47,6 +47,21 @@ export class User {
 
     @UpdateDateColumn()
     updated_at: Date;
+
+    @Column({ nullable: true })
+    google_id: string;
+
+    @Column({ nullable: true })
+    full_name: string;
+
+    @Column({ nullable: true })
+    profile_image: string;
+
+    @Column({ default: 'GOOGLE' })
+    auth_provider: string;
+
+    @Column({ default: true })
+    is_active: boolean;
 
     @OneToMany(() => Board, (board) => board.owner)
     boards: Board[];

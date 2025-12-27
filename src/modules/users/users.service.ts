@@ -35,5 +35,13 @@ export class UsersService {
     async findOne(id: number): Promise<User | null> {
         return this.usersRepository.findOne({ where: { id } });
     }
+    async createGoogleUser(user: Partial<User>): Promise<User> {
+        const newUser = this.usersRepository.create(user);
+        return this.usersRepository.save(newUser);
+    }
+
+    async save(user: User): Promise<User> {
+        return this.usersRepository.save(user);
+    }
 }
 

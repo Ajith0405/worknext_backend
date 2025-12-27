@@ -25,6 +25,14 @@ export class AuthController {
         return this.authService.login(loginDto);
     }
 
+    @Post('google-login')
+    @ApiOperation({ summary: 'Login with Google' })
+    @ApiResponse({ status: 200, description: 'Return JWT access token' })
+    @ApiResponse({ status: 401, description: 'Unauthorized' })
+    async googleLogin(@Body('idToken') idToken: string) {
+        return this.authService.googleLogin(idToken);
+    }
+
     @UseGuards(JwtAuthGuard)
     @ApiBearerAuth()
     @UseGuards(JwtAuthGuard)
