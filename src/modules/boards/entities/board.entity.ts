@@ -6,8 +6,20 @@ export class Board {
     @PrimaryGeneratedColumn('uuid')
     id: string;
 
-    @Column()
-    name: string;
+    @Column({ default: 'Untitled Board' })
+    title: string;
+
+    @Column({ default: 'Personal' })
+    category: string;
+
+    @Column({ default: 'Medium' })
+    priority: string;
+
+    @Column({ default: 'purple' })
+    color: string;
+
+    @Column({ type: 'json', nullable: true })
+    members: any[];
 
     @Column({ nullable: true })
     description: string;
