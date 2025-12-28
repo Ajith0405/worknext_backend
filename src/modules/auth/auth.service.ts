@@ -10,11 +10,14 @@ import { Role } from '../../common/enums/role.enum';
 
 const scryptAsync = promisify(scrypt);
 
+import { EmailService } from '../email/email.service';
+
 @Injectable()
 export class AuthService implements OnModuleInit {
     constructor(
         private usersService: UsersService,
         private jwtService: JwtService,
+        private emailService: EmailService,
     ) { }
 
     async register(createUserDto: CreateUserDto) {
@@ -30,6 +33,10 @@ export class AuthService implements OnModuleInit {
         const passwordHash = `${salt}:${hash.toString('hex')}`;
 
         const user = await this.usersService.create(createUserDto, passwordHash);
+
+        // Send welcome email
+        this.emailService.sendWelcomeEmail(user.email, user.first_name);
+
         const { password_hash, ...result } = user;
         return result;
     }
@@ -148,6 +155,9 @@ export class AuthService implements OnModuleInit {
                     last_name: name ? name.split(' ').slice(1).join(' ') : '',
                     is_active: true
                 });
+
+                // Send welcome email
+                this.emailService.sendWelcomeEmail(user.email, user.full_name || user.first_name);
             }
 
             const payload = { email: user.email, sub: user.id, role: user.role };

@@ -65,4 +65,7 @@ export class User {
 
     @OneToMany(() => Board, (board) => board.owner)
     boards: Board[];
+
+    @OneToMany('Notification', (notification: any) => notification.user)
+    notifications: any[];
 }
