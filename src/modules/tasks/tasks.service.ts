@@ -1,0 +1,79 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { CreateTaskDto } from './dto/create-task.dto';
+
+import { CreateCommentDto } from './dto/create-comment.dto';
+import { Task } from './entities/task.entity';
+import { Comment } from './entities/comment.entity';
+import { User } from '../users/entities/user.entity';
+import { UpdateTaskDto } from './dto/update-task.dto';
+
+@Injectable()
+export class TasksService {
+    constructor(
+        @InjectRepository(Task)
+        private tasksRepository: Repository<Task>,
+        @InjectRepository(Comment)
+        private commentsRepository: Repository<Comment>,
+    ) { }
+
+    async create(createTaskDto: CreateTaskDto, user: User) {
+        const task = this.tasksRepository.create({
+            ...createTaskDto,
+            assignee: createTaskDto.assignee_id ? { id: createTaskDto.assignee_id } as User : user, // Default to creator if no assignee (?) or null
+            board: { id: createTaskDto.board_id },
+        });
+        return this.tasksRepository.save(task);
+    }
+
+    async findAll(boardId: string) {
+        return this.tasksRepository.find({
+            where: { board: { id: boardId } },
+            relations: ['assignee', 'comments', 'comments.user'],
+            order: { created_at: 'DESC' },
+        });
+    }
+
+    async findOne(id: number) {
+        const task = await this.tasksRepository.findOne({
+            where: { id },
+            relations: ['assignee', 'comments', 'comments.user'],
+        });
+
+        if (!task) {
+            throw new NotFoundException(`Task with ID ${id} not found`);
+        }
+        return task;
+    }
+
+    async update(id: number, updateTaskDto: UpdateTaskDto) {
+        const task = await this.findOne(id);
+
+        // Handle relationships if provided
+        if (updateTaskDto.assignee_id) {
+            task.assignee = { id: updateTaskDto.assignee_id } as User;
+        }
+        if (updateTaskDto.board_id) {
+            task.board = { id: updateTaskDto.board_id } as any; // Cast as any to avoid full object need
+        }
+
+        Object.assign(task, updateTaskDto);
+        return this.tasksRepository.save(task);
+    }
+
+    async remove(id: number) {
+        const task = await this.findOne(id);
+        return this.tasksRepository.remove(task);
+    }
+
+    async addComment(taskId: number, createCommentDto: CreateCommentDto, user: User) {
+        const task = await this.findOne(taskId);
+        const comment = this.commentsRepository.create({
+            ...createCommentDto,
+            task,
+            user,
+        });
+        return this.commentsRepository.save(comment);
+    }
+}
