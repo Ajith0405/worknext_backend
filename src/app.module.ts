@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { BoardsModule } from './modules/boards/boards.module';
 import { TasksModule } from './modules/tasks/tasks.module';
+import { ReportsModule } from './modules/reports/reports.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     UsersModule,
     BoardsModule,
     TasksModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
