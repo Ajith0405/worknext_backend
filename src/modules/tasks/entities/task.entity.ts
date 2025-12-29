@@ -4,7 +4,8 @@ import {
     Column,
     ManyToOne,
     OneToMany,
-    JoinColumn
+    JoinColumn,
+    Index
 } from 'typeorm';
 import { Board } from '../../boards/entities/board.entity';
 import { User } from '../../users/entities/user.entity';
@@ -27,6 +28,8 @@ export enum TaskPriority {
 }
 
 @Entity('tasks')
+@Index(['board_id', 'due_date'])
+@Index(['assignee_id', 'due_date'])
 export class Task extends BaseEntity {
     @PrimaryGeneratedColumn()
     id: number;
