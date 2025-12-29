@@ -40,14 +40,14 @@ export class TasksController {
     @ApiOperation({ summary: 'Update a task' })
     @ApiConsumes('multipart/form-data')
     @UseInterceptors(FileInterceptor('attachment'))
-    update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto, @UploadedFile() file: Express.Multer.File) {
-        return this.tasksService.update(+id, updateTaskDto, file);
+    update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto, @Req() req: any, @UploadedFile() file: Express.Multer.File) {
+        return this.tasksService.update(+id, updateTaskDto, req.user, file);
     }
 
     @Delete(':id')
     @ApiOperation({ summary: 'Delete a task' })
-    remove(@Param('id') id: string) {
-        return this.tasksService.remove(+id);
+    remove(@Param('id') id: string, @Req() req: any) {
+        return this.tasksService.remove(+id, req.user);
     }
 
     @Post(':id/comments')

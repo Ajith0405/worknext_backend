@@ -1,8 +1,9 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, DeleteDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import { BaseEntity } from '../../../common/entities/base.entity';
 
 @Entity('notifications')
-export class Notification {
+export class Notification extends BaseEntity {
     @PrimaryGeneratedColumn('uuid')
     id: string;
 
@@ -21,22 +22,4 @@ export class Notification {
 
     @Column({ name: 'user_id' })
     user_id: number;
-
-    @Column({ nullable: true })
-    created_by: number;
-
-    @Column({ nullable: true })
-    updated_by: number;
-
-    @Column({ nullable: true })
-    deleted_by: number;
-
-    @CreateDateColumn()
-    created_at: Date;
-
-    @UpdateDateColumn()
-    updated_at: Date;
-
-    @DeleteDateColumn()
-    deleted_at: Date;
 }

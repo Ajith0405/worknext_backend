@@ -2,9 +2,6 @@ import {
     Entity,
     PrimaryGeneratedColumn,
     Column,
-    CreateDateColumn,
-    UpdateDateColumn,
-    DeleteDateColumn,
     ManyToOne,
     OneToMany,
     JoinColumn
@@ -12,6 +9,7 @@ import {
 import { Board } from '../../boards/entities/board.entity';
 import { User } from '../../users/entities/user.entity';
 import { Comment } from './comment.entity';
+import { BaseEntity } from '../../../common/entities/base.entity';
 
 export enum TaskStatus {
     PENDING = 'pending',
@@ -28,7 +26,7 @@ export enum TaskPriority {
 }
 
 @Entity('tasks')
-export class Task {
+export class Task extends BaseEntity {
     @PrimaryGeneratedColumn()
     id: number;
 
@@ -57,15 +55,6 @@ export class Task {
 
     @Column('simple-json', { nullable: true })
     attachments: string[];
-
-    @CreateDateColumn({ name: 'created_at' })
-    created_at: Date;
-
-    @UpdateDateColumn({ name: 'updated_at' })
-    updated_at: Date;
-
-    @DeleteDateColumn({ name: 'deleted_at' })
-    deleted_at: Date;
 
     // Relationships
 

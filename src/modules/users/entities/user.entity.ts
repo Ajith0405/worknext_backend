@@ -2,15 +2,14 @@ import {
     Entity,
     PrimaryGeneratedColumn,
     Column,
-    CreateDateColumn,
-    UpdateDateColumn,
     OneToMany,
 } from 'typeorm';
 import { Role } from '../../../common/enums/role.enum';
 import { Board } from '../../boards/entities/board.entity';
+import { BaseEntity } from '../../../common/entities/base.entity';
 
 @Entity('users')
-export class User {
+export class User extends BaseEntity {
     @PrimaryGeneratedColumn()
     id: number;
 
@@ -32,21 +31,6 @@ export class User {
         default: Role.MEMBER,
     })
     role: Role;
-
-    @Column({ default: false })
-    is_deleted: boolean;
-
-    @Column({ nullable: true })
-    created_by: number;
-
-    @Column({ nullable: true })
-    updated_by: number;
-
-    @CreateDateColumn()
-    created_at: Date;
-
-    @UpdateDateColumn()
-    updated_at: Date;
 
     @Column({ nullable: true })
     google_id: string;

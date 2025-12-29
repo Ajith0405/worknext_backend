@@ -30,13 +30,15 @@ export class TasksService {
             board: { id: createTaskDto.board_id } as any,
             attachments,
             comments: [],
+            created_by: user.id,
+            updated_by: user.id,
         });
         return this.tasksRepository.save(task);
     }
 
     async findAll(boardId: string) {
         return this.tasksRepository.find({
-            where: { board: { id: boardId } },
+            where: { board: { id: boardId }, is_deleted: false },
             relations: ['assignee', 'comments', 'comments.user'],
             order: { created_at: 'DESC' },
         });
@@ -44,7 +46,7 @@ export class TasksService {
 
     async findOne(id: number) {
         const task = await this.tasksRepository.findOne({
-            where: { id },
+            where: { id, is_deleted: false },
             relations: ['assignee', 'comments', 'comments.user'],
         });
 
@@ -54,7 +56,7 @@ export class TasksService {
         return task;
     }
 
-    async update(id: number, updateTaskDto: UpdateTaskDto, file?: Express.Multer.File) {
+    async update(id: number, updateTaskDto: UpdateTaskDto, user: User, file?: Express.Multer.File) {
         const task = await this.findOne(id);
 
         // Handle relationships if provided
@@ -68,29 +70,23 @@ export class TasksService {
         // Handle file upload
         if (file) {
             const currentAttachments = task.attachments || [];
-            // For now, let's just add it. If we wanted replace, we'd clear it.
-            // But based on frontend "previewUrl" logic which takes existing[0], maybe we should prepend.
             task.attachments = [file.filename, ...currentAttachments];
-            // If updateTaskDto has attachments (e.g. removing others), we might need to handle that.
-            // But usually multipart update sends fields.
         } else if (updateTaskDto.attachments) {
-            // If attachments explicitly passed (e.g. empty array to clear), use it.
             task.attachments = updateTaskDto.attachments;
         }
 
         Object.assign(task, updateTaskDto);
-        // Ensure manual assignment of relationships didn't get overridden by Object.assign if they were undefined in DTO but handled above
-        // Actually Object.assign will only copy enumerable own properties. If properties are undefined in DTO they might not be copied depending on how class-transformer works with PartialType, 
-        // but here updateTaskDto comes from @Body. If it uses validation pipe, undefineds are skipped if skipMissingProperties is false? 
-        // Actually ValidationPipe whitelist: true strips unknown. transform: true converts.
-        // If a field is not in the request, it won't be in updateTaskDto.
+        task.updated_by = user.id;
 
         return this.tasksRepository.save(task);
     }
 
-    async remove(id: number) {
+    async remove(id: number, user: User) {
         const task = await this.findOne(id);
-        return this.tasksRepository.remove(task);
+        task.is_deleted = true;
+        task.deleted_by = user.id;
+        task.deleted_at = new Date();
+        return this.tasksRepository.save(task);
     }
 
     async addComment(taskId: number, createCommentDto: CreateCommentDto, user: User) {

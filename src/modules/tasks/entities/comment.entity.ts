@@ -2,23 +2,21 @@ import {
     Entity,
     PrimaryGeneratedColumn,
     Column,
-    CreateDateColumn,
     ManyToOne,
     JoinColumn
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+
+import { BaseEntity } from '../../../common/entities/base.entity';
 import { Task } from './task.entity';
 
 @Entity('comments')
-export class Comment {
+export class Comment extends BaseEntity {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column('text')
     text: string;
-
-    @CreateDateColumn({ name: 'created_at' })
-    created_at: Date;
 
     @ManyToOne(() => User, (user) => user.id, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'user_id' })
@@ -27,7 +25,7 @@ export class Comment {
     @Column()
     user_id: number;
 
-    @ManyToOne(() => Task, (task) => task.comments, { onDelete: 'CASCADE' })
+    @ManyToOne('Task', 'comments', { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'task_id' })
     task: Task;
 
