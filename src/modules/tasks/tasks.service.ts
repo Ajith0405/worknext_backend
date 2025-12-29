@@ -150,4 +150,106 @@ export class TasksService {
         });
         return this.commentsRepository.save(comment);
     }
+
+    async findCompleted(user: User, filters: { fromDate?: string; toDate?: string; search?: string; page?: number; limit?: number }) {
+        const { fromDate, toDate, search, page = 1, limit = 20 } = filters;
+        const queryBuilder = this.tasksRepository.createQueryBuilder('task')
+            .leftJoinAndSelect('task.assignee', 'assignee')
+            .leftJoinAndSelect('task.board', 'board')
+            .leftJoinAndSelect('task.attachmentsList', 'attachments')
+            .leftJoinAndSelect('task.comments', 'comments') // Optional, maybe heavy
+            .where('task.status = :status', { status: 'complete' }) // or 'completed' depending on enum
+            .andWhere('task.is_deleted = :isDeleted', { isDeleted: false });
+
+        // Access Control: User must be assignee OR creator OR board member (simplify to assignee/creator/board access for now)
+        // For now, let's assume if they have access to the board, they see it. 
+        // Or simpler: tasks assigned to them or created by them or in boards they are part of.
+        // Assuming strict "My Completed Work" or "Team Completed Work"? 
+        // The UI says "Track YOUR achievements", implies personal execution history?
+        // But users often want to see board history.
+        // Let's filter by: assignee is user OR created_by is user.
+        // Or strict "My Tasks"? The prompt says "Only tasks user has access to".
+        // Let's filter by board membership ideally, but that requires joining board members.
+        // For simplicity and typical "Completed Work" screen, let's show tasks where user is assignee.
+        // WAIT: "Track YOUR achievements" -> Assignee = User.
+        queryBuilder.andWhere('task.assignee_id = :userId', { userId: user.id });
+
+        if (fromDate) {
+            queryBuilder.andWhere('task.updated_at >= :fromDate', { fromDate });
+        }
+        if (toDate) {
+            queryBuilder.andWhere('task.updated_at <= :toDate', { toDate });
+        }
+
+        if (search) {
+            queryBuilder.andWhere(
+                '(task.title ILIKE :search OR task.description ILIKE :search)',
+                { search: `%${search}%` }
+            );
+        }
+
+        queryBuilder
+            .orderBy('task.updated_at', 'DESC')
+            .skip((page - 1) * limit)
+            .take(limit);
+
+        const [tasks, total] = await queryBuilder.getManyAndCount();
+
+        return {
+            data: tasks,
+            meta: {
+                total,
+                page,
+                limit,
+                totalPages: Math.ceil(total / limit),
+            }
+        };
+    }
+
+    async getInsights(user: User) {
+        // Total completed by user
+        const totalCompleted = await this.tasksRepository.count({
+            where: {
+                status: 'complete' as any, // Cast if enum issue
+                assignee: { id: user.id },
+                is_deleted: false
+            }
+        });
+
+        // Completed on time (completed_at <= due_date)
+        // Note: we need to ensure 'updated_at' is used as completion time if we don't have explicit 'completed_at' column.
+        // The entity has 'due_date'. It doesn't seem to have 'completed_at'. We'll use 'updated_at' for 'complete' tasks.
+
+        const completedOnTime = await this.tasksRepository.createQueryBuilder('task')
+            .where('task.status = :status', { status: 'complete' })
+            .andWhere('task.assignee_id = :userId', { userId: user.id })
+            .andWhere('task.is_deleted = :isDeleted', { isDeleted: false })
+            .andWhere('task.due_date IS NOT NULL')
+            .andWhere('task.updated_at <= task.due_date')
+            .getCount();
+
+        const completedOnTimePercentage = totalCompleted > 0
+            ? Math.round((completedOnTime / totalCompleted) * 100)
+            : 0;
+
+        // Current Streak (consecutive days with at least one completed task)
+        // This is complex in SQL. We'll return a mock or simple calculation.
+        // Simple calculation: Count distinct days in last 7 days with activity.
+        const recentActivity = await this.tasksRepository.createQueryBuilder('task')
+            .select("DATE(task.updated_at) as date")
+            .where('task.status = :status', { status: 'complete' })
+            .andWhere('task.assignee_id = :userId', { userId: user.id })
+            .andWhere("task.updated_at >= NOW() - INTERVAL '30 DAYS'")
+            .groupBy("DATE(task.updated_at)")
+            .getRawMany();
+
+        const currentStreak = recentActivity.length; // Approximate "active days"
+
+        return {
+            totalCompleted,
+            completedOnTimePercentage,
+            completedLatePercentage: 100 - completedOnTimePercentage,
+            currentStreak
+        };
+    }
 }

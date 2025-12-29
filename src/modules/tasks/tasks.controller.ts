@@ -1,13 +1,16 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Req, UseInterceptors, UploadedFiles } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Req, UseInterceptors, UploadedFiles, DefaultValuePipe, ParseIntPipe } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { TasksService } from './tasks.service';
 import { CreateTaskDto } from './dto/create-task.dto';
+
+import { User } from '../users/entities/user.entity';
 
 import { CreateCommentDto } from './dto/create-comment.dto';
 
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiConsumes, ApiBody } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UpdateTaskDto } from './dto/update-task.dto';
+import { GetUser } from '../auth/decorators/get-user.decorator';
 
 @ApiTags('tasks')
 @ApiBearerAuth()
@@ -28,6 +31,23 @@ export class TasksController {
     @ApiOperation({ summary: 'Get all tasks for a specific board' })
     findAll(@Query('boardId') boardId: string) {
         return this.tasksService.findAll(boardId);
+    }
+
+    @Get('completed/insights')
+    getInsights(@GetUser() user: User) {
+        return this.tasksService.getInsights(user);
+    }
+
+    @Get('completed')
+    findCompleted(
+        @GetUser() user: User,
+        @Query('fromDate') fromDate?: string,
+        @Query('toDate') toDate?: string,
+        @Query('search') search?: string,
+        @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
+        @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
+    ) {
+        return this.tasksService.findCompleted(user, { fromDate, toDate, search, page, limit });
     }
 
     @Get(':id')
