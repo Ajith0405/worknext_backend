@@ -38,8 +38,10 @@ export class TasksController {
 
     @Patch(':id')
     @ApiOperation({ summary: 'Update a task' })
-    update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto) {
-        return this.tasksService.update(+id, updateTaskDto);
+    @ApiConsumes('multipart/form-data')
+    @UseInterceptors(FileInterceptor('attachment'))
+    update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto, @UploadedFile() file: Express.Multer.File) {
+        return this.tasksService.update(+id, updateTaskDto, file);
     }
 
     @Delete(':id')
