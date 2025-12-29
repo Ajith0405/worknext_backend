@@ -18,11 +18,18 @@ export class TasksService {
         private commentsRepository: Repository<Comment>,
     ) { }
 
-    async create(createTaskDto: CreateTaskDto, user: User) {
+    async create(createTaskDto: CreateTaskDto, user: User, file?: Express.Multer.File) {
+        const attachments = createTaskDto.attachments || [];
+        if (file) {
+            attachments.push(file.filename);
+        }
+
         const task = this.tasksRepository.create({
             ...createTaskDto,
-            assignee: createTaskDto.assignee_id ? { id: createTaskDto.assignee_id } as User : user, // Default to creator if no assignee (?) or null
-            board: { id: createTaskDto.board_id },
+            assignee: createTaskDto.assignee_id ? { id: createTaskDto.assignee_id } as User : undefined,
+            board: { id: createTaskDto.board_id } as any,
+            attachments,
+            comments: [],
         });
         return this.tasksRepository.save(task);
     }

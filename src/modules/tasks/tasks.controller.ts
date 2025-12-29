@@ -1,10 +1,11 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Req } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Req, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { TasksService } from './tasks.service';
 import { CreateTaskDto } from './dto/create-task.dto';
 
 import { CreateCommentDto } from './dto/create-comment.dto';
 
-import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiConsumes, ApiBody } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UpdateTaskDto } from './dto/update-task.dto';
 
@@ -17,8 +18,10 @@ export class TasksController {
 
     @Post()
     @ApiOperation({ summary: 'Create a new task' })
-    create(@Body() createTaskDto: CreateTaskDto, @Req() req: any) {
-        return this.tasksService.create(createTaskDto, req.user);
+    @ApiConsumes('multipart/form-data')
+    @UseInterceptors(FileInterceptor('attachment'))
+    create(@Body() createTaskDto: CreateTaskDto, @Req() req: any, @UploadedFile() file: Express.Multer.File) {
+        return this.tasksService.create(createTaskDto, req.user, file);
     }
 
     @Get()

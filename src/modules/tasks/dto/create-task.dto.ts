@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsDateString, IsArray } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { TaskStatus, TaskPriority } from '../entities/task.entity';
@@ -35,6 +36,7 @@ export class CreateTaskDto {
 
     @ApiProperty({ example: 5, description: 'User ID of the assignee', required: false })
     @IsOptional()
+    @Type(() => Number)
     @IsNumber()
     assignee_id?: number;
 

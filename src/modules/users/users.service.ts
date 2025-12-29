@@ -40,6 +40,12 @@ export class UsersService {
         return this.usersRepository.save(newUser);
     }
 
+    async findAll(): Promise<User[]> {
+        return this.usersRepository.find({
+            select: ['id', 'email', 'full_name', 'profile_image'],
+        });
+    }
+
     async save(user: User): Promise<User> {
         return this.usersRepository.save(user);
     }
