@@ -206,6 +206,75 @@ export class TasksService {
         };
     }
 
+    async getDashboardTasks(user: User) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        // Fetch all active tasks assigned to the user
+        const tasks = await this.tasksRepository.find({
+            where: {
+                assignee: { id: user.id },
+                is_deleted: false,
+                // Do not fetch 'complete' tasks for the main timeline usually, 
+                // but the prompt says dashboard stats need 'completed' count.
+                // So we fetch all statuses or separate query.
+                // Fetching all is fine if volume isn't huge. Or separate queries.
+                // Let's fetch all active tasks (not deleted).
+            },
+            relations: ['assignee', 'board'],
+            order: { due_date: 'ASC' }
+        });
+
+        const overdue: Task[] = [];
+        const todayTasks: Task[] = [];
+        const upcoming: Task[] = [];
+
+        let completedCount = 0;
+        let pendingCount = 0;
+        let blockedCount = 0;
+
+        tasks.forEach(task => {
+            // Stats
+            if (task.status === 'complete') completedCount++;
+            else if (task.status === 'blocked') blockedCount++;
+            else pendingCount++; // pending, progress, etc.
+
+            // Timeline Grouping (ignore completed for timeline)
+            if (task.status === 'complete') return;
+            if (!task.due_date) return; // No due date, maybe put in upcoming or separate 'Backlog'? Standard: ignore for timeline.
+
+            const dueDate = new Date(task.due_date);
+            dueDate.setHours(0, 0, 0, 0);
+
+            if (dueDate < today) {
+                overdue.push(task);
+            } else if (dueDate.getTime() === today.getTime()) {
+                todayTasks.push(task);
+            } else {
+                upcoming.push(task);
+            }
+        });
+
+        return {
+            overdue,
+            today: todayTasks,
+            upcoming,
+            activity: tasks.slice(0, 5).map(t => ({
+                id: t.id,
+                user: t.assignee || t.created_by, // Simplified mapping
+                action: t.status === 'complete' ? 'completed' : 'updated',
+                target: t.title,
+                time: t.updated_at,
+            })),
+            stats: {
+                total: tasks.length,
+                completed: completedCount,
+                pending: pendingCount,
+                blocked: blockedCount
+            }
+        };
+    }
+
     async getInsights(user: User) {
         // Total completed by user
         const totalCompleted = await this.tasksRepository.count({

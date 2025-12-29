@@ -33,6 +33,12 @@ export class TasksController {
         return this.tasksService.findAll(boardId);
     }
 
+    @Get('dashboard')
+    @ApiOperation({ summary: 'Get dashboard overview tasks and stats' })
+    getDashboardTasks(@GetUser() user: User) {
+        return this.tasksService.getDashboardTasks(user);
+    }
+
     @Get('completed/insights')
     getInsights(@GetUser() user: User) {
         return this.tasksService.getInsights(user);
