@@ -1,5 +1,5 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Req, UseInterceptors, UploadedFile } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Req, UseInterceptors, UploadedFiles } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import { TasksService } from './tasks.service';
 import { CreateTaskDto } from './dto/create-task.dto';
 
@@ -19,9 +19,9 @@ export class TasksController {
     @Post()
     @ApiOperation({ summary: 'Create a new task' })
     @ApiConsumes('multipart/form-data')
-    @UseInterceptors(FileInterceptor('attachment'))
-    create(@Body() createTaskDto: CreateTaskDto, @Req() req: any, @UploadedFile() file: Express.Multer.File) {
-        return this.tasksService.create(createTaskDto, req.user, file);
+    @UseInterceptors(FilesInterceptor('attachments'))
+    create(@Body() createTaskDto: CreateTaskDto, @Req() req: any, @UploadedFiles() files: Array<Express.Multer.File>) {
+        return this.tasksService.create(createTaskDto, req.user, files);
     }
 
     @Get()
@@ -39,9 +39,9 @@ export class TasksController {
     @Patch(':id')
     @ApiOperation({ summary: 'Update a task' })
     @ApiConsumes('multipart/form-data')
-    @UseInterceptors(FileInterceptor('attachment'))
-    update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto, @Req() req: any, @UploadedFile() file: Express.Multer.File) {
-        return this.tasksService.update(+id, updateTaskDto, req.user, file);
+    @UseInterceptors(FilesInterceptor('attachments'))
+    update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto, @Req() req: any, @UploadedFiles() files: Array<Express.Multer.File>) {
+        return this.tasksService.update(+id, updateTaskDto, req.user, files);
     }
 
     @Delete(':id')

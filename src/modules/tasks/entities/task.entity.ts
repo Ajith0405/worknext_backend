@@ -10,6 +10,7 @@ import { Board } from '../../boards/entities/board.entity';
 import { User } from '../../users/entities/user.entity';
 import { Comment } from './comment.entity';
 import { BaseEntity } from '../../../common/entities/base.entity';
+import { TaskAttachment } from './task-attachment.entity';
 
 export enum TaskStatus {
     PENDING = 'pending',
@@ -56,13 +57,16 @@ export class Task extends BaseEntity {
     @Column('simple-json', { nullable: true })
     attachments: string[];
 
+    @OneToMany(() => TaskAttachment, (attachment) => attachment.task)
+    attachmentsList: TaskAttachment[];
+
     // Relationships
 
     @ManyToOne(() => Board, (board) => board.id, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'board_id' })
     board: Board;
 
-    @Column({ type: 'uuid' }) // Explicitly set type to uuid
+    @Column({ type: 'uuid' })
     board_id: string;
 
     @ManyToOne(() => User, (user) => user.id, { onDelete: 'SET NULL' })

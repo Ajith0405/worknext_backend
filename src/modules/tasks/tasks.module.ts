@@ -1,17 +1,20 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { MulterModule } from '@nestjs/platform-express';
 import { TasksService } from './tasks.service';
 import { TasksController } from './tasks.controller';
 import { Task } from './entities/task.entity';
 import { Comment } from './entities/comment.entity';
+import { TaskAttachment } from './entities/task-attachment.entity';
+import { FilesModule } from '../files/files.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([Task, Comment]),
-        MulterModule.register({
-            dest: './uploads',
-        }),
+        TypeOrmModule.forFeature([Task, Comment, TaskAttachment]),
+        FilesModule,
+        NotificationsModule,
+        UsersModule
     ],
     controllers: [TasksController],
     providers: [TasksService],
