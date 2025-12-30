@@ -58,31 +58,31 @@ export class TasksController {
 
     @Get(':id')
     @ApiOperation({ summary: 'Get a specific task by ID' })
-    findOne(@Param('id') id: string) {
-        return this.tasksService.findOne(+id);
+    findOne(@Param('id', ParseIntPipe) id: number) {
+        return this.tasksService.findOne(id);
     }
 
     @Patch(':id')
     @ApiOperation({ summary: 'Update a task' })
     @ApiConsumes('multipart/form-data')
     @UseInterceptors(FilesInterceptor('attachments'))
-    update(@Param('id') id: string, @Body() updateTaskDto: UpdateTaskDto, @Req() req: any, @UploadedFiles() files: Array<Express.Multer.File>) {
-        return this.tasksService.update(+id, updateTaskDto, req.user, files);
+    update(@Param('id', ParseIntPipe) id: number, @Body() updateTaskDto: UpdateTaskDto, @Req() req: any, @UploadedFiles() files: Array<Express.Multer.File>) {
+        return this.tasksService.update(id, updateTaskDto, req.user, files);
     }
 
     @Delete(':id')
     @ApiOperation({ summary: 'Delete a task' })
-    remove(@Param('id') id: string, @Req() req: any) {
-        return this.tasksService.remove(+id, req.user);
+    remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+        return this.tasksService.remove(id, req.user);
     }
 
     @Post(':id/comments')
     @ApiOperation({ summary: 'Add a comment to a task' })
     addComment(
-        @Param('id') id: string,
+        @Param('id', ParseIntPipe) id: number,
         @Body() createCommentDto: CreateCommentDto,
         @Req() req: any,
     ) {
-        return this.tasksService.addComment(+id, createCommentDto, req.user);
+        return this.tasksService.addComment(id, createCommentDto, req.user);
     }
 }

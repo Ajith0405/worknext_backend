@@ -11,7 +11,7 @@ export class UsersService {
         private usersRepository: Repository<User>,
     ) { }
 
-    async create(createUserDto: CreateUserDto, passwordHash: string): Promise<User> {
+    async create(createUserDto: CreateUserDto, passwordHash: string, createdBy?: number): Promise<User> {
         const existingUser = await this.findByEmail(createUserDto.email);
         if (existingUser) {
             throw new ConflictException('User with this email already exists');
@@ -19,7 +19,9 @@ export class UsersService {
 
         const newUser = this.usersRepository.create({
             ...createUserDto,
+            full_name: `${createUserDto.first_name} ${createUserDto.last_name}`,
             password_hash: passwordHash,
+            created_by: createdBy
         });
 
         return this.usersRepository.save(newUser);
@@ -35,15 +37,22 @@ export class UsersService {
     async findOne(id: number): Promise<User | null> {
         return this.usersRepository.findOne({ where: { id } });
     }
-    async createGoogleUser(user: Partial<User>): Promise<User> {
-        const newUser = this.usersRepository.create(user);
+    async createGoogleUser(user: Partial<User>, createdBy?: number): Promise<User> {
+        const newUser = this.usersRepository.create({
+            ...user,
+            created_by: createdBy
+        });
         return this.usersRepository.save(newUser);
     }
 
     async findAll(): Promise<User[]> {
-        return this.usersRepository.find({
-            select: ['id', 'email', 'full_name', 'profile_image'],
+        const userList = await this.usersRepository.find({
+            select: ['id', 'email', 'full_name', 'first_name', 'last_name', 'role', 'profile_image'],
         });
+        return userList.map(user => ({
+            ...user,
+            full_name: user.full_name || `${user.first_name} ${user.last_name}`,
+        }));
     }
 
     async save(user: User): Promise<User> {

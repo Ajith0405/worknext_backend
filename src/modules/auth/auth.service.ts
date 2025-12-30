@@ -6,7 +6,12 @@ import { promisify } from 'util';
 import { LoginDto } from './dto/login.dto';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import * as admin from 'firebase-admin';
+import { User } from '../users/entities/user.entity';
 import { Role } from '../../common/enums/role.enum';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Board } from '../boards/entities/board.entity';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const scryptAsync = promisify(scrypt);
 
@@ -18,6 +23,11 @@ export class AuthService implements OnModuleInit {
         private usersService: UsersService,
         private jwtService: JwtService,
         private emailService: EmailService,
+        @InjectRepository(Board)
+        private boardsRepository: Repository<Board>,
+        private notificationsService: NotificationsService,
+        @InjectRepository(User)
+        private usersRepository: Repository<User>,
     ) { }
 
     async register(createUserDto: CreateUserDto) {
@@ -32,13 +42,59 @@ export class AuthService implements OnModuleInit {
         const hash = (await scryptAsync(createUserDto.password, salt, 64)) as Buffer;
         const passwordHash = `${salt}:${hash.toString('hex')}`;
 
-        const user = await this.usersService.create(createUserDto, passwordHash);
+        // Check for pending board invitations to determine creator
+        const inviterId = await this.findInviterForNewUser(createUserDto.email);
+
+        const user = await this.usersService.create(createUserDto, passwordHash, inviterId);
 
         // Send welcome email
         this.emailService.sendWelcomeEmail(user.email, user.first_name);
 
+        // Check for pending board invitations
+        await this.activatePendingBoardMemberships(user);
+
         const { password_hash, ...result } = user;
         return result;
+    }
+
+    async registerFromInvite(token: string, createUserDto: CreateUserDto) {
+        try {
+            const payload = this.jwtService.verify(token); // Verify signature
+            if (payload.type !== 'INVITE') {
+                throw new BadRequestException('Invalid token type');
+            }
+            if (payload.email !== createUserDto.email) {
+                throw new BadRequestException('Token email does not match registration email');
+            }
+
+            const salt = randomBytes(16).toString('hex');
+            const hash = (await scryptAsync(createUserDto.password, salt, 64)) as Buffer;
+            const passwordHash = `${salt}:${hash.toString('hex')}`;
+
+            // Create user with explicit invitation details
+            const user = await this.usersRepository.save(
+                this.usersRepository.create({
+                    ...createUserDto,
+                    full_name: `${createUserDto.first_name} ${createUserDto.last_name}`,
+                    password_hash: passwordHash,
+                    invited_by_user_id: payload.invited_by,
+                    invited_via_board_id: payload.board_id,
+                    registration_status: 'ACTIVE',
+                    created_by: payload.invited_by // Also set generic created_by
+                })
+            );
+
+            // Send welcome email
+            this.emailService.sendWelcomeEmail(user.email, user.first_name);
+
+            // Activate membership specifically for the board in token (and others)
+            await this.activatePendingBoardMemberships(user);
+
+            const { password_hash: ph, ...result } = user;
+            return result;
+        } catch (e) {
+            throw new BadRequestException('Invalid or expired invitation token');
+        }
     }
 
     async validateUser(email: string, pass: string): Promise<any> {
@@ -144,6 +200,9 @@ export class AuthService implements OnModuleInit {
                     await this.usersService.save(user);
                 }
             } else {
+                // Check for pending board invitations to determine creator
+                const inviterId = await this.findInviterForNewUser(email);
+
                 user = await this.usersService.createGoogleUser({
                     email,
                     full_name: name || '',
@@ -154,10 +213,13 @@ export class AuthService implements OnModuleInit {
                     first_name: name ? name.split(' ')[0] : 'User',
                     last_name: name ? name.split(' ').slice(1).join(' ') : '',
                     is_active: true
-                });
+                }, inviterId);
 
                 // Send welcome email
                 this.emailService.sendWelcomeEmail(user.email, user.full_name || user.first_name);
+
+                // Check for pending board invitations
+                await this.activatePendingBoardMemberships(user);
             }
 
             const payload = { email: user.email, sub: user.id, role: user.role };
@@ -189,6 +251,73 @@ export class AuthService implements OnModuleInit {
         }
         const { password_hash, ...result } = user;
         return result;
+    }
+    async activatePendingBoardMemberships(user: any) {
+        // Find boards where this user is listed as PENDING_REGISTRATION
+        // Using TypeORM JSON query syntax if possible, or fallback to fetching boards and filtering.
+        // QueryBuilder with JSON contains for Postgres: members @> '[{"email": "user@email.com", "status": "PENDING_REGISTRATION"}]'
+
+        const boards = await this.boardsRepository.createQueryBuilder('board')
+            .where("board.members ::jsonb @> :criteria", {
+                criteria: JSON.stringify([{ email: user.email, status: 'INVITED' }])
+            })
+            .getMany();
+
+        for (const board of boards) {
+            let updated = false;
+
+            if (board.members && Array.isArray(board.members)) {
+                board.members = board.members.map(member => {
+                    if (member.email === user.email && member.status === 'INVITED') {
+                        updated = true;
+
+                        // Notify Board Owner
+                        const ownerId = Number(board.ownerId);
+                        if (!isNaN(ownerId)) {
+                            this.notificationsService.create(
+                                ownerId,
+                                `${user.full_name || user.email} has joined your board: ${board.title}`,
+                                'SUCCESS'
+                            ).catch(e => console.error("Failed to notify owner", e));
+                        }
+
+                        return {
+                            ...member,
+                            user_id: user.id,
+                            status: 'ACTIVE',
+                            is_registered: true,
+                            name: user.full_name || user.first_name
+                        };
+                    }
+                    return member;
+                });
+            }
+
+            if (updated) {
+                await this.boardsRepository.save(board);
+            }
+        }
+    }
+
+
+    async findInviterForNewUser(email: string): Promise<number | undefined> {
+        // Find a board where this email is PENDING_REGISTRATION to get the inviter
+        const board = await this.boardsRepository.createQueryBuilder('board')
+            .where("board.members ::jsonb @> :criteria", {
+                criteria: JSON.stringify([{ email: email, status: 'INVITED' }])
+            })
+            .getOne();
+
+        if (board && board.members && Array.isArray(board.members)) {
+            const member = board.members.find(m => m.email === email && m.status === 'INVITED');
+            if (member && member.invited_by) {
+                return member.invited_by;
+            }
+            // Fallback to board owner if invited_by missing (legacy invites)
+            const ownerId = Number(board.ownerId);
+            return !isNaN(ownerId) ? ownerId : undefined;
+        }
+        return undefined;
     }
 }
 

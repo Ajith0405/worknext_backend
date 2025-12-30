@@ -29,7 +29,8 @@ import { CalendarModule } from './modules/calendar/calendar.module';
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
         synchronize: configService.get<string>('NODE_ENV') !== 'production', // Auto-create tables in dev
         autoLoadEntities: true,
-        logging: configService.get<string>('NODE_ENV') !== 'production',
+        // logging: configService.get<string>('NODE_ENV') !== 'production',
+        logging: false
       }),
       inject: [ConfigService],
     }),

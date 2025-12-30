@@ -38,19 +38,46 @@ export class EmailService {
         email: string,
         boardName: string,
         inviterName: string,
-        link: string,
+        // link: string, // Implicitly to dashboard board view if user exists, just generic CTA
     ) {
-        const subject = `Invitation to join board: ${boardName}`;
+        const subject = `You’ve been added to a board on WorkNezt`;
+        const link = `http://localhost:5173/dashboard`; // Direct to dashboard
         const html = `
       <div style="font-family: Arial, sans-serif; padding: 20px;">
-        <h2>You're invited!</h2>
+        <h2>You've been added to a board!</h2>
         <p>Hello,</p>
-        <p><strong>${inviterName}</strong> has invited you to join the board <strong>"${boardName}"</strong> on WorkNezt.</p>
-        <p>Click the link below to accept the invitation and view the board:</p>
+        <p><strong>${inviterName}</strong> has added you to the board <strong>"${boardName}"</strong> on WorkNezt.</p>
+        <p>Click the link below to view the board:</p>
         <p>
-            <a href="${link}" style="background-color: #9333ea; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Join Board</a>
+            <a href="${link}" style="background-color: #9333ea; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Open WorkNezt</a>
         </p>
-        <p>If you don't have an account, you'll be prompted to create one.</p>
+        <p>Best regards,<br>The WorkNezt Team</p>
+      </div>
+    `;
+        await this.sendMail(email, subject, html);
+    }
+
+    async sendRegistrationEmail(
+        email: string,
+        boardName: string,
+        inviterName: string,
+        token: string
+    ) {
+        console.log('Sending registration email to', email, token, inviterName, boardName);
+        const subject = `You’re invited to WorkNezt – Complete Registration`;
+        // Point to registration page with token and email
+        const link = `http://localhost:5173/auth/register?email=${encodeURIComponent(email)}&token=${token}`;
+
+        const html = `
+      <div style="font-family: Arial, sans-serif; padding: 20px;">
+        <h2>You've been invited to WorkNezt!</h2>
+        <p>Hello,</p>
+        <p><strong>${inviterName}</strong> has invited you to join the board <strong>"${boardName}"</strong>.</p>
+        <p>To access the board and collaborate, please complete your registration by clicking the link below:</p>
+        <p>
+            <a href="${link}" style="background-color: #9333ea; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Complete Registration</a>
+        </p>
+        <p>You have been assigned the <strong>MEMBER</strong> role.</p>
         <p>Best regards,<br>The WorkNezt Team</p>
       </div>
     `;

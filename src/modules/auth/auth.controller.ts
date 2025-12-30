@@ -17,6 +17,13 @@ export class AuthController {
         return this.authService.register(createUserDto);
     }
 
+    @Post('register-from-invite')
+    @ApiOperation({ summary: 'Register a new user from an invite token' })
+    @ApiResponse({ status: 201, description: 'User successfully registered from invite' })
+    async registerFromInvite(@Body('token') token: string, @Body() createUserDto: CreateUserDto) {
+        return this.authService.registerFromInvite(token, createUserDto);
+    }
+
     @Post('login')
     @ApiOperation({ summary: 'Login user' })
     @ApiResponse({ status: 200, description: 'Return JWT access token' })

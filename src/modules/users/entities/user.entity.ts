@@ -47,6 +47,19 @@ export class User extends BaseEntity {
     @Column({ default: true })
     is_active: boolean;
 
+    @Column({ nullable: true })
+    invited_by_user_id: number;
+
+    @Column({ nullable: true })
+    invited_via_board_id: string;
+
+    @Column({
+        type: 'enum',
+        enum: ['INVITED', 'ACTIVE'],
+        default: 'INVITED'
+    })
+    registration_status: string;
+
     @OneToMany(() => Board, (board) => board.owner)
     boards: Board[];
 

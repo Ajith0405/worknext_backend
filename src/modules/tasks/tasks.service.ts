@@ -9,6 +9,8 @@ import { TaskAttachment } from './entities/task-attachment.entity';
 import { User } from '../users/entities/user.entity';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { FileStorageService } from '../files/file-storage.service';
+import { Board } from '../boards/entities/board.entity';
+import { BadRequestException } from '@nestjs/common';
 
 @Injectable()
 export class TasksService {
@@ -19,10 +21,49 @@ export class TasksService {
         private commentsRepository: Repository<Comment>,
         @InjectRepository(TaskAttachment)
         private attachmentsRepository: Repository<TaskAttachment>,
+        @InjectRepository(Board)
+        private boardsRepository: Repository<Board>, // Inject Board repo for member validation
         private fileStorageService: FileStorageService,
     ) { }
 
     async create(createTaskDto: CreateTaskDto, user: User, files?: Array<Express.Multer.File>) {
+        // Validate Assignee if present
+        if (createTaskDto.assignee_id) {
+            const board = await this.boardsRepository.findOne({ where: { id: createTaskDto.board_id } });
+            if (!board) throw new NotFoundException('Board not found');
+
+            // Role Check: Only Owner or ADMIN members can create tasks
+            // Fix: Board.ownerId is string (UUID?), User.id is number. Need to verify type.
+            // If board.ownerId refers to user.id, they should match type.
+            // Based on Board entity, ownerId is string. Based on User entity, id is number.
+            // Assuming ownerId stores the string representation of user.id or vice versa.
+            // Safest comparison: String(board.ownerId) === String(user.id)
+            const isOwner = String(board.ownerId) === String(user.id) || Number((board.owner as any)?.id) === Number(user.id);
+            const memberRecord = board.members.find((m: any) => Number(m.user_id) === Number(user.id));
+            const isAdminMember = memberRecord?.role === 'ADMIN' && memberRecord?.status === 'ACTIVE';
+
+            if (!isOwner && !isAdminMember) {
+                throw new BadRequestException('Only board admins can create tasks');
+            }
+
+            const assigneeMember = board.members.find((m: any) => m.user_id === createTaskDto.assignee_id);
+            if (!assigneeMember) throw new BadRequestException('Assignee is not a member of this board');
+            if (assigneeMember.status !== 'ACTIVE') throw new BadRequestException('Tasks can only be assigned to ACTIVE board members');
+        } else {
+            // Even if no assignee, check creation permission
+            const board = await this.boardsRepository.findOne({ where: { id: createTaskDto.board_id } });
+            if (!board) throw new NotFoundException('Board not found');
+
+            const isOwner = String(board.ownerId) === String(user.id) || Number((board.owner as any)?.id) === Number(user.id);
+            const memberRecord = board.members.find((m: any) => Number(m.user_id) === Number(user.id));
+            const isAdminMember = memberRecord?.role === 'ADMIN' && memberRecord?.status === 'ACTIVE';
+
+            if (!isOwner && !isAdminMember) {
+                const { ForbiddenException } = require('@nestjs/common');
+                throw new ForbiddenException('Only board admins can create tasks');
+            }
+        }
+
         // Save Task first
         const task = this.tasksRepository.create({
             ...createTaskDto,
@@ -89,6 +130,13 @@ export class TasksService {
 
         // Handle relationships if provided
         if (updateTaskDto.assignee_id) {
+            const boardId = task.board?.id || (task.board as any)?.id; // Handle relation
+            if (boardId) {
+                const board = await this.boardsRepository.findOne({ where: { id: boardId } });
+                const assigneeMember = board?.members.find((m: any) => m.user_id === updateTaskDto.assignee_id);
+                if (!assigneeMember) throw new BadRequestException('Assignee is not a member of this board');
+                if (assigneeMember.status !== 'ACTIVE') throw new BadRequestException('Tasks can only be assigned to ACTIVE board members');
+            }
             task.assignee = { id: updateTaskDto.assignee_id } as User;
         }
         if (updateTaskDto.board_id) {
