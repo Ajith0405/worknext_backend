@@ -79,7 +79,7 @@ export class EmailService {
                 <li style="margin-bottom: 10px;">Track your progress and celebrate done tasks!</li>
             </ul>
             <div style="text-align: center; margin-top: 30px;">
-                <a href="http://localhost:5173" style="display: inline-block; background-color: #9333ea; color: white; padding: 12px 24px; font-weight: bold; text-decoration: none; border-radius: 8px; font-size: 16px;">Get Started</a>
+                <a href="http://localhost:5173/auth/login" style="display: inline-block; background-color: #9333ea; color: white; padding: 12px 24px; font-weight: bold; text-decoration: none; border-radius: 8px; font-size: 16px;">Get Started</a>
             </div>
         </div>
         <div style="text-align: center; padding-top: 20px; border-top: 1px solid #f0f0f0; color: #9ca3af; font-size: 12px;">
