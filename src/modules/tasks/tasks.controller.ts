@@ -44,6 +44,16 @@ export class TasksController {
         return this.tasksService.getInsights(user);
     }
 
+    @Get('weekly')
+    @ApiOperation({ summary: 'Get weekly tasks for the planner' })
+    getWeeklyTasks(
+        @GetUser() user: User,
+        @Query('week_start') weekStart: string,
+        @Query('week_end') weekEnd: string,
+    ) {
+        return this.tasksService.getWeeklyTasks(user, weekStart, weekEnd);
+    }
+
     @Get('completed')
     findCompleted(
         @GetUser() user: User,

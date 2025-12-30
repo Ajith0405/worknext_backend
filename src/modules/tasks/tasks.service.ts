@@ -365,6 +365,29 @@ export class TasksService {
         };
     }
 
+    async getWeeklyTasks(user: User, weekStart: string, weekEnd: string) {
+        const query = this.tasksRepository.createQueryBuilder('task')
+            .leftJoinAndSelect('task.board', 'board')
+            .leftJoinAndSelect('task.assignee', 'assignee')
+            .where('task.is_deleted = :isDeleted', { isDeleted: false })
+            // Filter by Assignee OR Creator
+            .andWhere(
+                '(task.assignee_id = :userId OR task.created_by = :userId)',
+                { userId: user.id }
+            )
+            // Filter by Date Range (due_date between start and end)
+            .andWhere('task.due_date BETWEEN :weekStart AND :weekEnd', { weekStart, weekEnd })
+            // Ensure Time Slots are set
+            .andWhere('task.start_datetime IS NOT NULL')
+            .andWhere('task.end_datetime IS NOT NULL');
+
+        const tasks = await query.getMany();
+
+        // Transform for UI (optional, or just return raw and map in frontend)
+        // Returning raw entity list as per standard patterns here
+        return tasks;
+    }
+
     async getDashboardTasks(user: User) {
         const today = new Date();
         today.setHours(0, 0, 0, 0);
