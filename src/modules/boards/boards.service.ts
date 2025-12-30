@@ -39,15 +39,20 @@ export class BoardsService {
                 if (!member.email) continue;
 
                 const existingUser = await this.usersService.findByEmail(member.email);
-
+                console.log('Existing user:', existingUser);
                 if (existingUser) {
                     // Case A: User Exists
+                    const isActive = existingUser.registration_status === 'ACTIVE';
+
+                    console.log('User exists:', existingUser);
+                    console.log('Is active:', isActive);
                     enrichedMembers.push({
                         email: member.email,
                         user_id: existingUser.id,
                         role: member.role || 'MEMBER',
-                        status: 'INVITED',
-                        is_registered: true,
+                        // Fix: If user is already active, add them as ACTIVE immediately
+                        status: isActive ? 'ACTIVE' : 'INVITED',
+                        is_registered: isActive,
                         name: existingUser.full_name || existingUser.email,
                         invited_by: user.id
                     });
@@ -139,7 +144,9 @@ export class BoardsService {
     }
 
     async remove(id: string, user: any): Promise<void> {
+        console.log('Removing board with ID:', id);
         const board = await this.findOne(id, user);
+
         // Soft delete
         board.is_deleted = true;
         board.deleted_by = user.id;

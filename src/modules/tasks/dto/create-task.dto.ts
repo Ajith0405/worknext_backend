@@ -29,6 +29,16 @@ export class CreateTaskDto {
     @IsDateString()
     due_date?: string;
 
+    @ApiProperty({ example: '10:00', description: 'Start time in HH:mm format', required: false })
+    @IsOptional()
+    @IsString()
+    start_time?: string;
+
+    @ApiProperty({ example: '10:45', description: 'End time in HH:mm format', required: false })
+    @IsOptional()
+    @IsString()
+    end_time?: string;
+
     @ApiProperty({ example: 'uuid-string', description: 'Board ID where the task belongs' })
     @IsNotEmpty()
     @IsString()

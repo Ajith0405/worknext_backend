@@ -57,6 +57,12 @@ export class Task extends BaseEntity {
     @Column({ type: 'timestamp', nullable: true, name: 'due_date' })
     due_date: Date;
 
+    @Column({ type: 'timestamp', nullable: true, name: 'start_datetime' })
+    start_datetime: Date;
+
+    @Column({ type: 'timestamp', nullable: true, name: 'end_datetime' })
+    end_datetime: Date;
+
     @Column('simple-json', { nullable: true })
     attachments: string[];
 

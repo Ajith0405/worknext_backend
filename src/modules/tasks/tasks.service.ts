@@ -10,7 +10,7 @@ import { User } from '../users/entities/user.entity';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { FileStorageService } from '../files/file-storage.service';
 import { Board } from '../boards/entities/board.entity';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 
 @Injectable()
 export class TasksService {
@@ -47,8 +47,14 @@ export class TasksService {
             }
 
             const assigneeMember = board.members.find((m: any) => m.user_id === createTaskDto.assignee_id);
-            if (!assigneeMember) throw new BadRequestException('Assignee is not a member of this board');
-            if (assigneeMember.status !== 'ACTIVE') throw new BadRequestException('Tasks can only be assigned to ACTIVE board members');
+
+            // Fix: Allow Board Owner to assign task to themselves
+            const isAssigneeOwner = String(board.ownerId) === String(createTaskDto.assignee_id) || Number((board.owner as any)?.id) === Number(createTaskDto.assignee_id);
+
+            if (!isAssigneeOwner) {
+                if (!assigneeMember) throw new BadRequestException('Assignee is not a member of this board');
+                if (assigneeMember.status !== 'ACTIVE') throw new BadRequestException('Tasks can only be assigned to ACTIVE board members');
+            }
         } else {
             // Even if no assignee, check creation permission
             const board = await this.boardsRepository.findOne({ where: { id: createTaskDto.board_id } });
@@ -65,6 +71,44 @@ export class TasksService {
         }
 
         // Save Task first
+        // Calculate Time Slots
+        let start_datetime: Date | undefined;
+        let end_datetime: Date | undefined;
+
+        if (createTaskDto.start_time && createTaskDto.due_date) {
+
+
+            // Explicitly parse YYYY-MM-DD to avoid timezone issues with new Date(string)
+            const dueStr = new Date(createTaskDto.due_date).toISOString().split('T')[0];
+            const [year, month, day] = dueStr.split('-').map(Number);
+
+            const [startH, startM] = createTaskDto.start_time.split(':').map(Number);
+
+            // Create date in Local Time using year, month-1, day
+            start_datetime = new Date(year, month - 1, day, startH, startM);
+
+            if (createTaskDto.end_time) {
+                const [endH, endM] = createTaskDto.end_time.split(':').map(Number);
+                end_datetime = new Date(year, month - 1, day, endH, endM);
+            }
+
+
+            // Validation Rules
+            if (start_datetime && end_datetime) {
+                if (end_datetime <= start_datetime) {
+                    throw new BadRequestException('Invalid task time range');
+                }
+                if (start_datetime.toDateString() !== end_datetime.toDateString()) {
+                    throw new BadRequestException('Invalid task time range');
+                }
+            }
+
+            // [NEW] Backend Validation: Time Conflict
+            if (createTaskDto.assignee_id && start_datetime && end_datetime) {
+                await this.checkTimeConflict(createTaskDto.assignee_id, start_datetime, end_datetime);
+            }
+        }
+
         const task = this.tasksRepository.create({
             ...createTaskDto,
             assignee: createTaskDto.assignee_id ? { id: createTaskDto.assignee_id } as User : undefined,
@@ -72,7 +116,11 @@ export class TasksService {
             comments: [],
             created_by: user.id,
             updated_by: user.id,
+            start_datetime,
+            end_datetime
         });
+
+
 
         const savedTask = await this.tasksRepository.save(task);
 
@@ -134,8 +182,14 @@ export class TasksService {
             if (boardId) {
                 const board = await this.boardsRepository.findOne({ where: { id: boardId } });
                 const assigneeMember = board?.members.find((m: any) => m.user_id === updateTaskDto.assignee_id);
-                if (!assigneeMember) throw new BadRequestException('Assignee is not a member of this board');
-                if (assigneeMember.status !== 'ACTIVE') throw new BadRequestException('Tasks can only be assigned to ACTIVE board members');
+
+                // Fix: Allow Board Owner to assign task to themselves
+                const isAssigneeOwner = String(board?.ownerId) === String(updateTaskDto.assignee_id) || Number((board?.owner as any)?.id) === Number(updateTaskDto.assignee_id);
+
+                if (!isAssigneeOwner) {
+                    if (!assigneeMember) throw new BadRequestException('Assignee is not a member of this board');
+                    if (assigneeMember.status !== 'ACTIVE') throw new BadRequestException('Tasks can only be assigned to ACTIVE board members');
+                }
             }
             task.assignee = { id: updateTaskDto.assignee_id } as User;
         }
@@ -143,7 +197,64 @@ export class TasksService {
             task.board = { id: updateTaskDto.board_id } as any;
         }
 
-        Object.assign(task, updateTaskDto);
+        // Handle Time Slot updates
+        // Simplified Logic: Trust the frontend.
+        // If due_date changes, we update the DATE part of start/end times if they exist.
+        // If start/end times change, we update the TIME part.
+
+        let startDateTime = task.start_datetime;
+        let endDateTime = task.end_datetime;
+
+        const effectiveDueDate = updateTaskDto.due_date ? new Date(updateTaskDto.due_date) : (task.due_date ? new Date(task.due_date) : null);
+
+        if (effectiveDueDate) {
+            // Re-construct start/end if times provided or date changed
+            // We need effective Start/End Time strings.
+            // If they are in DTO, use them. If not, extract from existing entity Date?
+
+            // IF new start_time provided
+            if (updateTaskDto.start_time) {
+                const [h, m] = updateTaskDto.start_time.split(':').map(Number);
+                startDateTime = new Date(effectiveDueDate.getFullYear(), effectiveDueDate.getMonth(), effectiveDueDate.getDate(), h, m);
+            } else if (updateTaskDto.due_date && startDateTime) {
+                // If only date changed, shift existing start time to new date
+                startDateTime = new Date(startDateTime); // clone
+                startDateTime.setFullYear(effectiveDueDate.getFullYear(), effectiveDueDate.getMonth(), effectiveDueDate.getDate());
+            }
+
+            // IF new end_time provided
+            if (updateTaskDto.end_time) {
+                const [h, m] = updateTaskDto.end_time.split(':').map(Number);
+                endDateTime = new Date(effectiveDueDate.getFullYear(), effectiveDueDate.getMonth(), effectiveDueDate.getDate(), h, m);
+            } else if (updateTaskDto.due_date && endDateTime) {
+                // If only date changed, shift existing end time to new date
+                endDateTime = new Date(endDateTime); // clone
+                endDateTime.setFullYear(effectiveDueDate.getFullYear(), effectiveDueDate.getMonth(), effectiveDueDate.getDate());
+            }
+        }
+
+        Object.assign(task, {
+            ...updateTaskDto,
+            start_datetime: startDateTime,
+            end_datetime: endDateTime
+        });
+
+        // [NEW] Backend Validation: Time Conflict check on Update
+        // Check if time or assignee is changing to a state that causes conflict
+        // We have new effective start/end times and effective assignee
+        const effectiveAssigneeId = updateTaskDto.assignee_id || task.assignee?.id || task.assignee_id;
+
+        // Only check if we have a valid assignee and complete time range
+        if (effectiveAssigneeId && task.start_datetime && task.end_datetime) {
+            // Only run check if critical fields changed (optimization)
+            const timeChanged = startDateTime !== undefined || endDateTime !== undefined; // simplified trigger
+            const assigneeChanged = !!updateTaskDto.assignee_id;
+
+            if (timeChanged || assigneeChanged) {
+                await this.checkTimeConflict(Number(effectiveAssigneeId), task.start_datetime, task.end_datetime, task.id);
+            }
+        }
+
         task.updated_by = user.id;
 
         const savedTask = await this.tasksRepository.save(task);
@@ -369,4 +480,38 @@ export class TasksService {
             currentStreak
         };
     }
+
+
+
+
+    // Helper: Check for Task Time Conflicts
+    private async checkTimeConflict(assigneeId: number, start: Date, end: Date, excludeTaskId?: number) {
+        const query = this.tasksRepository.createQueryBuilder('task')
+            .where('task.assignee_id = :assigneeId', { assigneeId })
+            .andWhere('task.is_deleted = :isDeleted', { isDeleted: false })
+            // Exclude 'complete' and 'rejected' (and 'left' if it existed)
+            .andWhere('task.status NOT IN (:...statuses)', { statuses: ['complete', 'rejected'] })
+            // Overlap Condition: (StartA < EndB) AND (EndA > StartB)
+            .andWhere('task.start_datetime < :end', { end })
+            .andWhere('task.end_datetime > :start', { start });
+
+        if (excludeTaskId) {
+            query.andWhere('task.id != :excludeTaskId', { excludeTaskId });
+        }
+
+        const conflict = await query.getOne();
+
+        if (conflict) {
+            throw new ConflictException({
+                status: false,
+                status_code: 409,
+                message: "The selected member already has a task scheduled during this time.",
+                error: {
+                    type: "TIME_CONFLICT",
+                    description: "The selected member already has a task scheduled during this time."
+                }
+            });
+        }
+    }
+
 }
