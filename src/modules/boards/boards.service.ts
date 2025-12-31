@@ -67,8 +67,11 @@ export class BoardsService {
                     // Create Notification
                     await this.notificationsService.create(
                         existingUser.id,
-                        `You have been added to the board "${savedBoard.title}" by ${user.full_name || user.email}`,
-                        'INFO'
+                        `You were added to the board "${savedBoard.title}" by ${user.full_name || user.email}`,
+                        'BOARD_JOINED',
+                        'Added to Board',
+                        user.id,
+                        { board_id: savedBoard.id }
                     );
 
                 } else {
@@ -138,6 +141,89 @@ export class BoardsService {
 
     async update(id: string, updateBoardDto: CreateBoardDto, user: any): Promise<Board> {
         const board = await this.findOne(id, user);
+
+        if (updateBoardDto.members) {
+            const existingEmails = new Set(board.members.map((m: any) => m.email));
+            const newMembers = updateBoardDto.members.filter(m => !existingEmails.has(m.email));
+
+            // Reuse the enrichment logic from create
+            const enrichedNewMembers = [];
+            for (const member of newMembers) {
+                if (!member.email) continue;
+
+                const existingUser = await this.usersService.findByEmail(member.email);
+                if (existingUser) {
+                    const isActive = existingUser.registration_status === 'ACTIVE';
+                    enrichedNewMembers.push({
+                        email: member.email,
+                        user_id: existingUser.id,
+                        role: member.role || 'MEMBER',
+                        status: isActive ? 'ACTIVE' : 'INVITED',
+                        is_registered: isActive,
+                        name: existingUser.full_name || existingUser.email,
+                        invited_by: user.id
+                    });
+
+                    this.emailService.sendInvitationEmail(member.email, board.title, user.full_name || user.email);
+
+                    await this.notificationsService.create(
+                        existingUser.id,
+                        `You were added to the board "${board.title}" by ${user.full_name || user.email}`,
+                        'BOARD_JOINED',
+                        'Added to Board',
+                        user.id,
+                        { board_id: board.id }
+                    );
+                } else {
+                    enrichedNewMembers.push({
+                        email: member.email,
+                        user_id: null,
+                        role: member.role || 'MEMBER',
+                        status: 'INVITED',
+                        is_registered: false,
+                        name: member.name || member.email.split('@')[0],
+                        invited_by: user.id
+                    });
+
+                    const token = this.jwtService.sign({
+                        email: member.email,
+                        board_id: board.id,
+                        invited_by: user.id,
+                        role: member.role || 'MEMBER',
+                        type: 'INVITE'
+                    });
+
+                    this.emailService.sendRegistrationEmail(member.email, board.title, user.full_name || user.email, token);
+                }
+            }
+
+            // Update members list: keep validation of old members or allow role updates?
+            // Assuming simple addition for now or full replacement? 
+            // Usually update is partial. Be safe: merge existing + new. 
+            // BUT, if user removed someone in UI, we should respect that.
+            // If UI sends FULL list, we should filter out removed ones.
+            // Let's assume UI sends FULL list.
+            // We map updateBoardDto.members to enriched structure.
+            // For each member in DTO:
+            // - If was in DB, keep DB data (status, userId) but update role if changed.
+            // - If new, use enrichedNewMembers.
+
+            const finalMembers = [];
+            const enrichedMap = new Map(enrichedNewMembers.map(m => [m.email, m]));
+            const oldMap = new Map(board.members.map((m: any) => [m.email, m]));
+
+            for (const m of updateBoardDto.members) {
+                if (enrichedMap.has(m.email)) {
+                    finalMembers.push(enrichedMap.get(m.email));
+                } else if (oldMap.has(m.email)) {
+                    const old = oldMap.get(m.email);
+                    // Update role if changed
+                    finalMembers.push({ ...old, role: m.role || old.role });
+                }
+            }
+            updateBoardDto.members = finalMembers as any;
+        }
+
         Object.assign(board, updateBoardDto);
         board.updated_by = user.id;
         return await this.boardsRepository.save(board);

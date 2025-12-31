@@ -4,6 +4,8 @@ import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 
+import { Role } from '../../common/enums/role.enum';
+
 @Injectable()
 export class UsersService {
     constructor(
@@ -11,7 +13,7 @@ export class UsersService {
         private usersRepository: Repository<User>,
     ) { }
 
-    async create(createUserDto: CreateUserDto, passwordHash: string, createdBy?: number): Promise<User> {
+    async create(createUserDto: CreateUserDto, passwordHash: string, createdBy?: number, role: Role = Role.MEMBER): Promise<User> {
         const existingUser = await this.findByEmail(createUserDto.email);
         if (existingUser) {
             throw new ConflictException('User with this email already exists');
@@ -21,7 +23,8 @@ export class UsersService {
             ...createUserDto,
             full_name: `${createUserDto.first_name} ${createUserDto.last_name}`,
             password_hash: passwordHash,
-            created_by: createdBy
+            created_by: createdBy,
+            role: role
         });
 
         return this.usersRepository.save(newUser);

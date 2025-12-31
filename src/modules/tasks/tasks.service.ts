@@ -12,6 +12,8 @@ import { FileStorageService } from '../files/file-storage.service';
 import { Board } from '../boards/entities/board.entity';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
+import { NotificationsService } from '../notifications/notifications.service';
+
 @Injectable()
 export class TasksService {
     constructor(
@@ -24,6 +26,7 @@ export class TasksService {
         @InjectRepository(Board)
         private boardsRepository: Repository<Board>, // Inject Board repo for member validation
         private fileStorageService: FileStorageService,
+        private notificationsService: NotificationsService,
     ) { }
 
     async create(createTaskDto: CreateTaskDto, user: User, files?: Array<Express.Multer.File>) {
@@ -150,6 +153,17 @@ export class TasksService {
             await this.tasksRepository.update(savedTask.id, { attachments: attachmentNames });
         }
 
+        if (savedTask.assignee && savedTask.assignee.id !== user.id) {
+            this.notificationsService.create(
+                savedTask.assignee.id,
+                `You have been assigned a new task "${savedTask.title}" by ${user.full_name || user.email}`,
+                'TASK_ASSIGNED',
+                'New Task Assigned',
+                user.id,
+                { task_id: savedTask.id, board_id: savedTask.board?.id || createTaskDto.board_id }
+            ).catch(e => console.error("Failed to notify assignee", e));
+        }
+
         return this.findOne(savedTask.id);
     }
 
@@ -175,6 +189,8 @@ export class TasksService {
 
     async update(id: number, updateTaskDto: UpdateTaskDto, user: User, files?: Array<Express.Multer.File>) {
         const task = await this.findOne(id);
+        const originalStatus = task.status;
+        const originalAssigneeId = task.assignee?.id;
 
         // Handle relationships if provided
         if (updateTaskDto.assignee_id) {
@@ -287,6 +303,37 @@ export class TasksService {
             const attachmentNames = allAttachments.map(a => a.original_name);
 
             await this.tasksRepository.update(savedTask.id, { attachments: attachmentNames });
+        }
+
+        // Notification: Assignee Changed
+        if (savedTask.assignee && savedTask.assignee.id !== originalAssigneeId && savedTask.assignee.id !== user.id) {
+            const bId = savedTask.board?.id || (savedTask.board as any)?.id || (savedTask as any).board_id;
+            this.notificationsService.create(
+                savedTask.assignee.id,
+                `You have been assigned a new task "${savedTask.title}" by ${user.full_name || user.email}`,
+                'TASK_ASSIGNED',
+                'Task Assigned',
+                user.id,
+                { task_id: savedTask.id, board_id: bId }
+            ).catch(e => console.error("Failed to notify new assignee", e));
+        }
+
+        // Notification: Status Changed
+        if (savedTask.status !== originalStatus) {
+            const bId = savedTask.board?.id || (savedTask.board as any)?.id || (savedTask as any).board_id;
+            const board = await this.boardsRepository.findOne({ where: { id: bId } });
+            const ownerId = Number(board?.ownerId);
+
+            if (ownerId && ownerId !== user.id) {
+                this.notificationsService.create(
+                    ownerId,
+                    `Task "${savedTask.title}" was updated to ${savedTask.status.replace('_', ' ')} by ${user.full_name || user.email}`,
+                    'TASK_STATUS_UPDATED',
+                    'Task Status Updated',
+                    user.id,
+                    { task_id: savedTask.id, board_id: bId }
+                ).catch(e => console.error("Failed to notify board owner", e));
+            }
         }
 
         return this.findOne(savedTask.id);

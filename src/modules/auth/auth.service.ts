@@ -45,7 +45,10 @@ export class AuthService implements OnModuleInit {
         // Check for pending board invitations to determine creator
         const inviterId = await this.findInviterForNewUser(createUserDto.email);
 
-        const user = await this.usersService.create(createUserDto, passwordHash, inviterId);
+        // Implementation: Self-registered users are ADMIN, invited users are MEMBER
+        const role = inviterId ? Role.MEMBER : Role.ADMIN;
+
+        const user = await this.usersService.create(createUserDto, passwordHash, inviterId, role);
 
         // Send welcome email
         this.emailService.sendWelcomeEmail(user.email, user.first_name);
@@ -71,6 +74,9 @@ export class AuthService implements OnModuleInit {
             const hash = (await scryptAsync(createUserDto.password, salt, 64)) as Buffer;
             const passwordHash = `${salt}:${hash.toString('hex')}`;
 
+            // Extract and normalize role from token (default to MEMBER if missing)
+            const tokenRole = payload.role ? (payload.role.toUpperCase() as Role) : Role.MEMBER;
+
             // Create user with explicit invitation details
             const user = await this.usersRepository.save(
                 this.usersRepository.create({
@@ -79,6 +85,7 @@ export class AuthService implements OnModuleInit {
                     password_hash: passwordHash,
                     invited_by_user_id: payload.invited_by,
                     invited_via_board_id: payload.board_id,
+                    role: tokenRole, // Apply role from token
                     registration_status: 'ACTIVE',
                     created_by: payload.invited_by // Also set generic created_by
                 })
@@ -203,12 +210,15 @@ export class AuthService implements OnModuleInit {
                 // Check for pending board invitations to determine creator
                 const inviterId = await this.findInviterForNewUser(email);
 
+                // Implementation: Self-registered users are ADMIN, invited users are MEMBER
+                const role = inviterId ? Role.MEMBER : Role.ADMIN;
+
                 user = await this.usersService.createGoogleUser({
                     email,
                     full_name: name || '',
                     profile_image: picture || '',
                     google_id: uid,
-                    role: Role.MEMBER,
+                    role: role,
                     auth_provider: 'GOOGLE',
                     first_name: name ? name.split(' ')[0] : 'User',
                     last_name: name ? name.split(' ').slice(1).join(' ') : '',
@@ -277,7 +287,10 @@ export class AuthService implements OnModuleInit {
                             this.notificationsService.create(
                                 ownerId,
                                 `${user.full_name || user.email} has joined your board: ${board.title}`,
-                                'SUCCESS'
+                                'MEMBER_REGISTERED',
+                                'New Member Joined',
+                                user.id,
+                                { board_id: board.id }
                             ).catch(e => console.error("Failed to notify owner", e));
                         }
 
