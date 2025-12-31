@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, LessThanOrEqual } from 'typeorm';
+import { Repository, Between, LessThanOrEqual, Brackets } from 'typeorm';
 import { Task } from '../tasks/entities/task.entity';
 import { User } from '../users/entities/user.entity';
 
@@ -14,7 +14,16 @@ export class ReportsService {
     async getSummary(user: User, boardId: string, fromDate?: string, toDate?: string) {
         // Basic query builder
         const query = this.tasksRepository.createQueryBuilder('task')
-            .where('task.is_deleted = :isDeleted', { isDeleted: false });
+            .leftJoin('task.board', 'board')
+            .where('task.is_deleted = :isDeleted', { isDeleted: false })
+            .andWhere(new Brackets((qb: any) => {
+                qb.where('task.created_by = :userId', { userId: user.id })
+                    .orWhere('task.assignee_id = :userId', { userId: user.id })
+                    .orWhere('board.ownerId = :userId', { userId: user.id })
+                    .orWhere("board.members ::jsonb @> :memberCriteria", {
+                        memberCriteria: JSON.stringify([{ user_id: user.id, status: 'ACTIVE' }])
+                    });
+            }));
 
         if (boardId) {
             query.andWhere('task.board_id = :boardId', { boardId });
@@ -107,7 +116,16 @@ export class ReportsService {
 
             // Query for this specific day
             const query = this.tasksRepository.createQueryBuilder('task')
-                .where('task.is_deleted = :isDeleted', { isDeleted: false });
+                .leftJoin('task.board', 'board')
+                .where('task.is_deleted = :isDeleted', { isDeleted: false })
+                .andWhere(new Brackets((qb: any) => {
+                    qb.where('task.created_by = :userId', { userId: user.id })
+                        .orWhere('task.assignee_id = :userId', { userId: user.id })
+                        .orWhere('board.ownerId = :userId', { userId: user.id })
+                        .orWhere("board.members ::jsonb @> :memberCriteria", {
+                            memberCriteria: JSON.stringify([{ user_id: user.id, status: 'ACTIVE' }])
+                        });
+                }));
 
             if (boardId) {
                 query.andWhere('task.board_id = :boardId', { boardId });
@@ -164,7 +182,16 @@ export class ReportsService {
         const query = this.tasksRepository.createQueryBuilder('task')
             .select('task.status', 'status')
             .addSelect('COUNT(task.id)', 'count')
-            .where('task.is_deleted = :isDeleted', { isDeleted: false });
+            .leftJoin('task.board', 'board')
+            .where('task.is_deleted = :isDeleted', { isDeleted: false })
+            .andWhere(new Brackets((qb: any) => {
+                qb.where('task.created_by = :userId', { userId: user.id })
+                    .orWhere('task.assignee_id = :userId', { userId: user.id })
+                    .orWhere('board.ownerId = :userId', { userId: user.id })
+                    .orWhere("board.members ::jsonb @> :memberCriteria", {
+                        memberCriteria: JSON.stringify([{ user_id: user.id, status: 'ACTIVE' }])
+                    });
+            }));
 
         if (boardId) {
             query.andWhere('task.board_id = :boardId', { boardId });

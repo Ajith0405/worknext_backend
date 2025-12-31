@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, FindOptionsWhere } from 'typeorm';
+import { Repository, Between, FindOptionsWhere, Brackets } from 'typeorm';
 import { Task } from '../tasks/entities/task.entity';
 import { User } from '../users/entities/user.entity';
 
@@ -15,45 +15,49 @@ export class CalendarService {
         const start = new Date(startDate);
         const end = new Date(endDate);
 
-        const where: FindOptionsWhere<Task> = {
-            due_date: Between(start, end),
-            // Ensure deleted tasks are excluded (handled by TypeORM if soft delete is enabled, ensuring explicitly here)
-            // is_deleted is handled by BaseEntity soft delete if configured, or we can check here.
-        };
+        const query = this.taskRepository.createQueryBuilder('task')
+            .leftJoinAndSelect('task.assignee', 'assignee')
+            .leftJoinAndSelect('task.board', 'board')
+            // Removed invalid join
+
+            .where('task.due_date BETWEEN :start AND :end', { start, end })
+            // Ensure deleted tasks are excluded if not handled globally, usually handled by deletedAt check if using SoftDelete
+            // Assuming is_deleted column exists from previous context
+            // .andWhere('task.is_deleted = :isDeleted', { isDeleted: false }) 
+
+            // Visibility Filter: Owner OR Assignee OR Active Board Member
+            .andWhere(new Brackets((qb: any) => {
+                qb.where('task.created_by = :userId', { userId: user.id })
+                    .orWhere('task.assignee_id = :userId', { userId: user.id })
+                    .orWhere('board.ownerId = :userId', { userId: user.id })
+                    .orWhere("board.members ::jsonb @> :memberCriteria", {
+                        memberCriteria: JSON.stringify([{ user_id: user.id, status: 'ACTIVE' }])
+                    });
+            }));
 
         if (boardId) {
-            where.board_id = boardId;
+            query.andWhere('task.board_id = :boardId', { boardId });
         }
 
-        // Implicitly filter by user's board access permissions if needed.
-        // For now, assuming user has access to requested board or returning all if authorized.
-        // TODO: Enforce board membership check if RBAC is strict per board.
+        query.orderBy('task.due_date', 'ASC')
+            .select([
+                'task.id',
+                'task.title',
+                'task.status',
+                'task.priority',
+                'task.due_date',
+                'task.description',
+                'task.board_id',
+                'board.id',
+                'board.title',
+                'assignee.id',
+                'assignee.full_name', // standard column might be full_name or first_name/last_name? 
+                // Original select had full_name, checking entity if needed. 
+                // Previous find had: assignee: { full_name: true }
+                'assignee.profile_image',
+                'assignee.email'
+            ]);
 
-        return this.taskRepository.find({
-            where,
-            relations: ['assignee', 'board'],
-            select: {
-                id: true,
-                title: true,
-                status: true,
-                priority: true,
-                due_date: true,
-                description: true,
-                board_id: true,
-                board: {
-                    id: true,
-                    title: true
-                },
-                assignee: {
-                    id: true,
-                    full_name: true,
-                    profile_image: true,
-                    email: true
-                }
-            },
-            order: {
-                due_date: 'ASC'
-            }
-        });
+        return query.getMany();
     }
 }
